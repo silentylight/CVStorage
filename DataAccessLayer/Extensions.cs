@@ -7,7 +7,7 @@ namespace DataAccessLayer;
 
 public static class Extensions
 {
-    public static IServiceCollection AddDataAccess(this IServiceCollection servicesCollection)
+    public static IServiceCollection AddDataAccess(this IServiceCollection servicesCollection, IConfiguration configuration)
     {
         servicesCollection.AddScoped<IUserRepository,  UserRepository>();
         servicesCollection.AddScoped<IResumeRepository, ResumeRepository>();
