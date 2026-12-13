@@ -4,7 +4,7 @@ using PresentationLayer.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddBusinessLogic();
-builder.Services.AddDataAccess();
+builder.Services.AddDataAccess(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddTokenAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddEndpointsApiExplorer();

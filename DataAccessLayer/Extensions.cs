@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using DataAccessLayer.TableOperationsRepository;
+using Microsoft.Extensions.Configuration;
 
 namespace DataAccessLayer;
 
@@ -14,12 +15,8 @@ public static class Extensions
         servicesCollection.AddScoped<IApplicationRepository, ApplicationRepository>();
         servicesCollection.AddDbContext<AppContext>(x =>
         {
-            x.UseSqlServer(
-            "Server=tcp:127.0.0.1,1433;" +
-            "User Id=SA;" +
-            "Password=Admin22#;" +
-            "TrustServerCertificate=True;"
-            );
+            x.UseSqlServer(configuration.GetConnectionString("DefaultConnection"));
+            // Connection string will be taken from environment variable
         });
         return servicesCollection;
     }
