@@ -7,7 +7,7 @@ public class Vacancy
     public string Description { get; set; } = null!;
     
     public int OwnerId { get; set; }
-    public User Owner { get; set; }
+    public User Owner { get; set; } = null!;
 
-    public ICollection<Application> Applications { get; set; } = new List<Application>();
+    public ICollection<Application> Applications { get; set; } = [];
 }
