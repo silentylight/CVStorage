@@ -10,7 +10,7 @@ COPY . .
 RUN dotnet publish "./PresentationLayer/PresentationLayer.csproj" -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
-EXPOSE 5036
+EXPOSE 8080
 WORKDIR /app
 COPY --from=build /app .
 ENTRYPOINT ["dotnet", "PresentationLayer.dll"]
