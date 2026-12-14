@@ -79,7 +79,7 @@ Run the commands from the directory containing `ApplicationAndCvStorage.slnx`.
 
 ### Option A: Docker Compose
 
-Requires Docker with the Compose plugin. The stack runs the API and SQL Server 2022.
+Requires Docker with the Compose plugin. The stack runs the API and SQL Server 2022. Keep in mind, that SQL Server demands at least 2GB of memory for the container.
 
 1. Create a `.env` file next to `docker-compose.yml` (it is ignored by Git):
 
@@ -121,22 +121,6 @@ dotnet run --project PresentationLayer --launch-profile http
 Adjust the server, port and credentials for your instance. `TrustServerCertificate=True` is for local development only.
 
 The API listens on `http://localhost:5036`. The optional `https` profile adds `https://localhost:7215` and requires a local development certificate.
-
-### Database migrations
-
-Pending migrations are applied automatically at startup, so no manual `dotnet ef database update` is needed. Check that the connection string points to the intended database before starting the API.
-
-`InitialCreate` was regenerated, so EF treats it as a new migration. A database created with an earlier version of it fails at startup because the tables already exist. Recreate that database (this deletes its data):
-
-- Docker Compose: `docker compose down`, then `docker compose up --build`.
-- Own SQL Server: `dotnet ef database drop --project DataAccessLayer --startup-project PresentationLayer`, then start the API.
-
-To add a migration after changing the model:
-
-```bash
-dotnet tool install --global dotnet-ef --version 10.0.14
-dotnet ef migrations add <Name> --project DataAccessLayer --startup-project PresentationLayer
-```
 
 ### API documentation
 
@@ -400,23 +384,7 @@ Checks run in a defined order. A caller whose role cannot perform an operation c
 
 ## Manual testing
 
-Use Bruno, Postman or another HTTP client with base URL `http://localhost:5036`. The repository contains no automated test project and no request collections (the local `Resources` directory is ignored by Git).
-
-Suggested verification sequence:
-
-1. Register one Employee and one Employer; log in as each and keep both tokens.
-2. Create a resume with the Employee token and a vacancy with the Employer token.
-3. Verify list/get/update permissions, including denied mutations using another account's token.
-4. Send EmployeeApplication for those IDs; confirm Pending and null FinishedAt.
-5. Read the record through each owner's respective list.
-6. Repeat the pair and expect 409.
-7. Attempt a decision as sender and expect 403; answer as recipient and expect 204.
-8. Read again to verify the final status and finish time; repeat the decision and expect 409.
-9. Use a fresh pair to test EmployerOffer, answered by the Employee recipient.
-10. Test missing tokens, invalid bodies, absent records, and wrong owners.
-11. Delete disposable parent entries and check that related applications disappear from the remaining parent's list.
-
-These requests create, update and delete data. Use a development database and test accounts.
+Use Bruno, Postman or another HTTP client with base URL `http://localhost:5036`. The repository contains no automated test project and no request collections.
 
 ## Coursework scope
 
