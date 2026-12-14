@@ -23,7 +23,9 @@ The project focuses on OOP, dependency injection, relational data modeling, and 
 - Entity Framework Core 10 with the SQL Server provider and migrations.
 - Microsoft SQL Server.
 - JWT bearer authentication with signed, expiring tokens.
-- Bruno/Postman-compatible HTTP requests for manual testing.
+- Swagger UI with Bearer token authorization (NSwag).
+- Docker and Docker Compose.
+- Bruno/Postman for manual testing.
 
 ## Architecture
 
@@ -46,9 +48,12 @@ Interfaces and constructor injection connect these components. Business services
 ```text
 ApplicationAndCvStorage/
 ├── ApplicationAndCvStorage.slnx
+├── Dockerfile
+├── docker-compose.yml
 ├── PresentationLayer/
 │   ├── WebApi.cs
 │   ├── Authentication/
+│   ├── Swagger/
 │   ├── UserEndpoints/
 │   ├── ResumeEndpoints/
 │   ├── VacancyEndpoints/
@@ -57,97 +62,92 @@ ApplicationAndCvStorage/
 │   ├── Authentication/
 │   ├── Exceptions/
 │   └── Services/
-├── DataAccessLayer/
-│   ├── AppContext.cs
-│   ├── Entities/
-│   ├── ModelBuilderFromEntity/
-│   ├── TableOperationsRepository/
-│   ├── DatabaseExceptions/
-│   └── Migrations/
-└── Resources/
-    ├── CourseWork.json
-    └── CourseWork API Negative tests collection.json
+└── DataAccessLayer/
+    ├── AppContext.cs
+    ├── Entities/
+    ├── ModelBuilderFromEntity/
+    ├── TableOperationsRepository/
+    ├── DatabaseExceptions/
+    └── Migrations/
 ```
 
 The JWT implementation is supplied by PresentationLayer through `ITokenService`, whose contract belongs to BusinessLayer. The business service can request a token without referencing JWT-specific classes.
 
 ## Getting started
 
-### Prerequisites
+Run the commands from the directory containing `ApplicationAndCvStorage.slnx`.
 
-- .NET 10 SDK.
-- A running SQL Server instance accessible from the API.
-- EF Core CLI tools compatible with the project's EF Core version.
-- Bruno, Postman, or another HTTP client.
+### Option A: Docker Compose
 
-Run the following commands from the directory containing `ApplicationAndCvStorage.slnx`.
+Requires Docker with the Compose plugin. The stack runs the API and SQL Server 2022.
 
-### 1. Configure SQL Server
+1. Create a `.env` file next to `docker-compose.yml` (it is ignored by Git):
 
-The connection is currently configured directly in [DataAccessLayer/Extensions.cs](DataAccessLayer/Extensions.cs), inside `AddDataAccess`.
+   ```dotenv
+   DB_PASSWORD=<strong SQL Server password>
+   JWT_SIGNING_KEY=<random secret, at least 32 bytes>
+   ```
 
-The supplied configuration targets:
+   SQL Server requires at least 8 characters from three of these groups: uppercase, lowercase, digits, symbols. Do not use `;` in the password, because it is inserted into the connection string. A signing key can be generated with `openssl rand -base64 48`.
 
-| Setting | Value |
-|---|---|
-| Server | `tcp:127.0.0.1,1443` |
-| Database | `CvStorageDb` |
-| Authentication | SQL Server authentication |
-| Certificate setting | `TrustServerCertificate=True` for local development |
+2. Build and start:
 
-Adjust the server, port, credentials, and database for your environment. The API does **not** currently read a `ConnectionStrings` entry from appsettings, so adding one alone will not change the connection.
+   ```bash
+   docker compose up --build
+   ```
 
-Use local development credentials and avoid publishing real credentials. No database password is repeated in this README.
+The API waits until SQL Server is healthy, applies pending migrations and listens on `http://localhost:5036` (port 8080 inside the container). Swagger UI is at `http://localhost:5036/swagger`.
 
-### 2. Restore and build
+The database port is not published to the host, and the database has no volume. `docker compose stop` and `start` keep the data; `docker compose down` or recreating the `db` container can lose it.
 
-```bash
-dotnet restore ApplicationAndCvStorage.slnx
-dotnet build ApplicationAndCvStorage.slnx
-```
+### Option B: .NET SDK and your own SQL Server
 
-### 3. Apply the existing migration
+Requires the .NET 10 SDK and a running SQL Server instance.
 
-If `dotnet ef` is not installed:
+The connection string is read from `ConnectionStrings:DefaultConnection`. It is not set in the committed appsettings files, so provide it through an environment variable. On Linux/macOS:
 
 ```bash
-dotnet tool install --global dotnet-ef --version 10.0.13
-```
-
-Apply the migration to the configured SQL Server instance. On Linux/macOS:
-
-```bash
-ASPNETCORE_ENVIRONMENT=Development dotnet ef database update \
-  --project DataAccessLayer \
-  --startup-project PresentationLayer
+export ConnectionStrings__DefaultConnection='Server=127.0.0.1,1433;Database=CvStorageDb;User Id=sa;Password=<password>;TrustServerCertificate=True'
+dotnet run --project PresentationLayer --launch-profile http
 ```
 
 In PowerShell:
 
 ```powershell
-$env:ASPNETCORE_ENVIRONMENT = "Development"
-dotnet ef database update --project DataAccessLayer --startup-project PresentationLayer
-```
-
-DataAccessLayer contains the context and migrations; PresentationLayer supplies startup configuration. Development mode allows the local fallback JWT key during startup. The command changes the configured database, so check that the connection points to your coursework database first.
-
-No new migration is needed simply to run the project. Applying migrations is an explicit setup step; startup does not apply them automatically.
-
-### 4. Start the API
-
-```bash
+$env:ConnectionStrings__DefaultConnection = 'Server=127.0.0.1,1433;Database=CvStorageDb;User Id=sa;Password=<password>;TrustServerCertificate=True'
 dotnet run --project PresentationLayer --launch-profile http
 ```
 
-Default development base URL:
+Adjust the server, port and credentials for your instance. `TrustServerCertificate=True` is for local development only.
 
-```text
-http://localhost:5036
+The API listens on `http://localhost:5036`. The optional `https` profile adds `https://localhost:7215` and requires a local development certificate.
+
+### Database migrations
+
+Pending migrations are applied automatically at startup, so no manual `dotnet ef database update` is needed. Check that the connection string points to the intended database before starting the API.
+
+`InitialCreate` was regenerated, so EF treats it as a new migration. A database created with an earlier version of it fails at startup because the tables already exist. Recreate that database (this deletes its data):
+
+- Docker Compose: `docker compose down`, then `docker compose up --build`.
+- Own SQL Server: `dotnet ef database drop --project DataAccessLayer --startup-project PresentationLayer`, then start the API.
+
+To add a migration after changing the model:
+
+```bash
+dotnet tool install --global dotnet-ef --version 10.0.14
+dotnet ef migrations add <Name> --project DataAccessLayer --startup-project PresentationLayer
 ```
 
-The HTTP launch profile sets the environment to Development. The optional HTTPS profile uses `https://localhost:7215` and requires an appropriate local development certificate.
+### API documentation
 
-There is no homepage or mapped Swagger UI. Opening `/` in a browser can return 404 while the API is working. Send a request to a documented API route with the appropriate HTTP method.
+| Path | Content |
+|---|---|
+| `/swagger` | Swagger UI |
+| `/swagger/v1/swagger.json` | Swagger (OpenAPI 3.0) document |
+
+Both are exposed in every environment. There is no homepage: `/` returns 404.
+
+To call protected routes from Swagger UI, log in through `POST /api/auth/login`, click **Authorize** and paste the `accessToken` value without the `Bearer` prefix. Protected operations are marked with a lock icon; registration and login need no token.
 
 ## Authentication
 
@@ -208,6 +208,8 @@ Tokens expire after 60 minutes and contain user ID (`sub`), role (`role`), and t
 | `Jwt:SigningKey` | Optional in Development; required otherwise; at least 32 UTF-8 bytes |
 
 In Development, an omitted signing key generates a random key once per process. Restarting the API then invalidates previously issued tokens; log in again.
+
+Docker Compose does not set the Development environment, so `JWT_SIGNING_KEY` is mandatory there.
 
 To preserve tokens across restarts, supply a randomly generated secret through a secret configuration provider or the environment variable `Jwt__SigningKey`. Do not commit signing secrets.
 
@@ -396,26 +398,9 @@ Relationships and constraints are configured in `DataAccessLayer/ModelBuilderFro
 
 Checks run in a defined order. A caller whose role cannot perform an operation can receive 403 before the record is looked up, even for a missing ID. Unexpected database failures are not treated as credential failures or duplicates.
 
-## Testing with Bruno or Postman
+## Manual testing
 
-The [Resources](Resources) directory contains two Postman Collection v2.1 JSON exports:
-
-- [Main collection](Resources/CourseWork.json).
-- [Negative cases](<Resources/CourseWork API Negative tests collection.json>).
-
-Use the client's Postman-collection importer, or recreate the requests in Bruno. Configure:
-
-| Variable | Value |
-|---|---|
-| `server-url` | `http://localhost:5036` |
-| `Token` | Token for the caller being tested |
-| `ResumeId` | ID of an existing test resume |
-| `VacancyId` | ID of an existing test vacancy |
-| `ApplicationId` | ID returned after application creation |
-
-The negative collection has additional credential/registration variables and MissingId. Set them for your test accounts; use an ID known not to exist for missing-record cases.
-
-**Collection corrections:** the current main export still contains vacancy `sort=position`; change that request to `sort=title`. Replace explanatory body values such as `Rejected or Accepted` with one real status. Replace search/filter placeholders with actual text, or remove them to list all records.
+Use Bruno, Postman or another HTTP client with base URL `http://localhost:5036`. The repository contains no automated test project and no request collections (the local `Resources` directory is ignored by Git).
 
 Suggested verification sequence:
 
@@ -431,16 +416,15 @@ Suggested verification sequence:
 10. Test missing tokens, invalid bodies, absent records, and wrong owners.
 11. Delete disposable parent entries and check that related applications disappear from the remaining parent's list.
 
-These requests can create, update, or delete data. Use a development database and test accounts. Collections depend on caller role, ownership, and existing data; arbitrary request ordering or a single token will not make every test valid.
-
-The repository does not contain a dedicated automated test project. These collections provide the checked-in manual testing workflow.
+These requests create, update and delete data. Use a development database and test accounts.
 
 ## Coursework scope
 
 This implementation prioritizes EF, OOP, DI, and layer separation:
 
 - Passwords use SHA3-256 followed by Base64 as an explicit demonstration simplification. This is not suitable for real password storage.
-- SQL connection settings are currently in source rather than external secret configuration.
+- Secrets are passed through environment variables or `.env`; there is no secret manager.
+- Docker Compose connects as `sa` and does not persist the database in a volume.
 - There are no refresh tokens, individual-token revocation, password reset, or logout endpoint.
 - Existing tokens retain their claims until expiration or signing-key change; database role changes do not automatically revoke them.
 - Lists have no pagination; search/sorting and validation are intentionally basic.
